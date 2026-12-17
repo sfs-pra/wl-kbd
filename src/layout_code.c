@@ -60,7 +60,6 @@ const char *layout_to_icon_code(const char *layout)
     struct { const char *name; const char *code; } map[] = {
         { "ara",          "ar" },
         { "latam",        "es" },
-        { "ee",           "et" },  /* Estonia in XKB is "ee" but asset is et.svg */
         { "nec-vndr",     "jp" },
         { "nec_vndr",     "jp" },
         { NULL, NULL }

@@ -1,4 +1,4 @@
-.TH WL-KBD 1 "April 2026" "wl-kbd 0.1"
+.TH WL-KBD 1 "December 2026" "wl-kbd 0.1"
 .SH NAME
 wl-kbd \- Keyboard layout indicator for Wayland sessions
 .SH SYNOPSIS
@@ -28,22 +28,42 @@ Main keys:
 tray_style=FLAG|LETTERS
 letter_theme=light|dark
 letter_icon_size=24
+activate_command=COMMAND
 .fi
 .RE
 
-In labwc, switch shortcut hint can be read from:
-.IR ~/.config/labwc/environment
-via
-.BR XKB_DEFAULT_OPTIONS .
+In flag mode, layouts without a flag in wl-kbd-assets get the letter icon.
+.PP
+A left click switches to the next layout: through
+.B swaymsg
+on sway,
+.B hyprctl
+on Hyprland and
+.B niri msg
+on niri, or by running
+.B activate_command
+if it is set (for labwc, e.g. ydotool pressing the switch shortcut). Without
+a switch command a left click opens the menu. The command is chosen at start.
+
+The switch shortcut in the tooltip comes from
+.B XKB_DEFAULT_OPTIONS
+in
+.I ~/.config/wl-kbd/keyboard.env
+(written by wl-kbd-config), then in labwc's
+.IR ~/.config/labwc/environment .
 .SH FILES
 .I ~/.config/wl-kbd/indicator.ini
 .RS
 User preferences for the indicator.
+.RE
+.I ~/.config/wl-kbd/keyboard.env
+.RS
+Layouts and options written by wl-kbd-config.
 .RE
 .I ~/.config/labwc/environment
 .RS
 labwc environment variables, including XKB_DEFAULT_OPTIONS.
 .RE
 .SH SEE ALSO
-.BR labwc-kbd (1),
+.BR wl-kbd-config (1),
 .BR labwc (1)

@@ -102,20 +102,16 @@ xkb_options_from_process_name(const char *process_name)
 }
 
 static char *
-xkb_options_from_labwc_environment_file(void)
+xkb_options_from_env_file(const char *path)
 {
-    char *path;
     char *content = NULL;
     gsize len = 0;
     char *result = NULL;
     char **lines;
 
-    path = g_build_filename(g_get_home_dir(), ".config", "labwc", "environment", NULL);
     if (!g_file_get_contents(path, &content, &len, NULL)) {
-        g_free(path);
         return NULL;
     }
-    g_free(path);
 
     lines = g_strsplit(content, "\n", -1);
     for (int i = 0; lines[i] != NULL; i++) {
@@ -216,14 +212,24 @@ static char *
 shortcut_from_xkb_options(ShortcutHintWM wm)
 {
     const char *proc_name;
-    char *from_labwc_env;
+    char *path;
+    char *from_file;
     char *from_proc;
     const char *self_opts;
 
+    /* Written by wl-kbd-config for any WM: the most direct source */
+    path = g_build_filename(g_get_user_config_dir(), "wl-kbd", "keyboard.env", NULL);
+    from_file = xkb_options_from_env_file(path);
+    g_free(path);
+    if (from_file)
+        return from_file;
+
     if (wm == SHORTCUT_HINT_WM_LABWC) {
-        from_labwc_env = xkb_options_from_labwc_environment_file();
-        if (from_labwc_env)
-            return from_labwc_env;
+        path = g_build_filename(g_get_home_dir(), ".config", "labwc", "environment", NULL);
+        from_file = xkb_options_from_env_file(path);
+        g_free(path);
+        if (from_file)
+            return from_file;
     }
 
     proc_name = wm_process_name(wm);

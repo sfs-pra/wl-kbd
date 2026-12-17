@@ -63,6 +63,8 @@ void config_save(const Config *cfg)
     g_free(dir);
 
     GKeyFile *kf = g_key_file_new();
+    /* Keep keys set by hand (activate_command) and comments */
+    g_key_file_load_from_file(kf, path, G_KEY_FILE_KEEP_COMMENTS, NULL);
     g_key_file_set_string(kf, CFG_GROUP, "tray_style",
                           cfg->tray_style == TRAY_STYLE_LETTERS ? "LETTERS" : "FLAG");
     g_key_file_set_string(kf, CFG_GROUP, "letter_theme",
@@ -78,4 +80,25 @@ void config_save(const Config *cfg)
 
     g_key_file_free(kf);
     g_free(path);
+}
+
+char *config_load_activate_command(void)
+{
+    char *path = config_path();
+    GKeyFile *kf = g_key_file_new();
+    char *cmd = NULL;
+
+    if (g_key_file_load_from_file(kf, path, G_KEY_FILE_NONE, NULL))
+        cmd = g_key_file_get_string(kf, CFG_GROUP, "activate_command", NULL);
+    if (cmd) {
+        g_strstrip(cmd);
+        if (!cmd[0]) {
+            g_free(cmd);
+            cmd = NULL;
+        }
+    }
+
+    g_key_file_free(kf);
+    g_free(path);
+    return cmd;
 }

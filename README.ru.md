@@ -14,13 +14,15 @@ StatusNotifierItem (SNI) и небольшим меню в трее.
 
 - tray-индикатор для Wayland через SNI/dbusmenu
 - два режима иконки:
-  - **FLAG**: флаги из `wl-kbd-assets`
+  - **FLAG**: флаги из `wl-kbd-assets`; для раскладок без флага там
+    показывается буквенная иконка
   - **LETTERS**: отрисованные сокращения вроде `US`, `RU`
 - светлая/тёмная тема для буквенных иконок
 - настраиваемый размер буквенной иконки
 - тултип из двух строк:
   - список настроенных раскладок
   - обнаруженное сочетание переключения
+- левый клик переключает на следующую раскладку (см. «Левый клик» ниже)
 - действия в меню:
   - переключение между флагами и буквами
   - переключение темы буквенной иконки
@@ -49,7 +51,9 @@ Switch shortcut: Alt+Shift
 
 Определение сочетания — best-effort:
 
-- для `labwc` `XKB_DEFAULT_OPTIONS` читается из `~/.config/labwc/environment`
+- `XKB_DEFAULT_OPTIONS` сначала читается из `~/.config/wl-kbd/keyboard.env`
+  (его пишет `wl-kbd-config`)
+- для `labwc` затем из `~/.config/labwc/environment`
 - для остальных WM используется env процесса compositor или эвристики по конфигам
 - если надёжно определить не удалось, показывается `unknown`
 
@@ -75,6 +79,29 @@ letter_icon_size=24
 - `tray_style` = `FLAG` или `LETTERS`
 - `letter_theme` = `light` или `dark`
 - `letter_icon_size` ограничивается диапазоном `16..64`
+- `activate_command` (необязательно): команда для левого клика, см. ниже
+
+## Левый клик
+
+В Wayland у программ нет способа переключить раскладку, поэтому левый клик
+просит об этом оконный менеджер:
+
+- sway: `swaymsg input type:keyboard xkb_switch_layout next`
+- Hyprland: `hyprctl switchxkblayout all next`
+- niri: `niri msg action switch-layout next`
+
+В labwc такой команды нет. Укажите в `indicator.ini` в `activate_command`
+программу, которая нажмёт ваше сочетание переключения через ядро, например
+ydotool (нужна его служба `ydotoold`) для `grp:alt_shift_toggle`:
+
+```ini
+activate_command=ydotool key 56:1 42:1 42:0 56:0
+```
+
+`activate_command` заменяет и встроенную команду в других WM. Когда команда
+переключения есть, меню открывается правым кликом; без неё (labwc без
+`activate_command`) левый клик, как и раньше, открывает меню. Команда
+выбирается при запуске, после её изменения перезапустите wl-kbd.
 
 ## Командная строка
 

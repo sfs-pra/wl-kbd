@@ -23,6 +23,7 @@ struct _Indicator {
     guint        pending_update;   /* g_idle source id; 0 if none */
     char        *shortcut;         /* cached tooltip shortcut */
     guint        keymap_serial;    /* keymap the shortcut was detected for */
+    char        *switch_command;   /* run on a left click; NULL: left click opens the menu */
 };
 
 static void indicator_update_icon(Indicator *ind);
@@ -124,10 +125,45 @@ on_action(const char *action_id, void *user_data)
     }
 }
 
+/* Wayland gives clients no way to switch layouts: ask the WM over its IPC,
+ * or run activate_command from indicator.ini (e.g. ydotool on labwc). */
+static char *
+switch_layout_command(void)
+{
+    char *cmd = config_load_activate_command();
+
+    if (cmd)
+        return cmd;
+    if (g_getenv("SWAYSOCK"))
+        return g_strdup("swaymsg input type:keyboard xkb_switch_layout next");
+    if (g_getenv("HYPRLAND_INSTANCE_SIGNATURE"))
+        return g_strdup("hyprctl switchxkblayout all next");
+    if (g_getenv("NIRI_SOCKET"))
+        return g_strdup("niri msg action switch-layout next");
+    return NULL;
+}
+
+static void
+on_activate(int x, int y, void *user_data)
+{
+    Indicator *ind = (Indicator *)user_data;
+    GError *err = NULL;
+    (void)x;
+    (void)y;
+
+    if (!g_spawn_command_line_async(ind->switch_command, &err)) {
+        g_warning("wl-kbd: cannot run '%s': %s", ind->switch_command, err->message);
+        g_error_free(err);
+    }
+}
+
 static void
 indicator_update_icon(Indicator *ind)
 {
     char text[16];
+    char icon_name[64];
+    char *flag_path;
+    gboolean use_flag;
     const char *layout_code;
     char *layouts;
     char *tooltip_body;
@@ -137,12 +173,15 @@ indicator_update_icon(Indicator *ind)
     }
 
     layout_code = ind->layout_code[0] ? ind->layout_code : "us";
+    g_snprintf(icon_name, sizeof(icon_name), "wl-kbd-layout-%s", layout_to_icon_code(layout_code));
+    flag_path = g_strdup_printf("/usr/share/icons/hicolor/scalable/status/%s.svg", icon_name);
+    /* wl-kbd-assets has flags for some countries only: letters for the other layouts */
+    use_flag = ind->cfg.tray_style == TRAY_STYLE_FLAG && g_file_test(flag_path, G_FILE_TEST_EXISTS);
+    g_free(flag_path);
 
-    if (ind->cfg.tray_style == TRAY_STYLE_FLAG) {
-        char icon_name[64];
+    if (use_flag) {
         sni_exporter_set_icon_theme_path(ind->tray, "/usr/share/icons");
         sni_exporter_set_icon_argb(ind->tray, 0, 0, NULL, 0);
-        g_snprintf(icon_name, sizeof(icon_name), "wl-kbd-layout-%s", layout_to_icon_code(layout_code));
         sni_exporter_set_icon_name(ind->tray, icon_name);
     } else {
         guint8 *argb;
@@ -239,6 +278,13 @@ indicator_new(Config cfg, GMainLoop *loop, const char *argv0)
     }
 
     sni_exporter_set_action_callback(ind->tray, on_action, ind, NULL);
+    ind->switch_command = switch_layout_command();
+    if (ind->switch_command) {
+        /* Hosts send Activate on a left click only when the item is not a menu;
+         * the menu stays on the right click */
+        sni_exporter_set_item_is_menu(ind->tray, FALSE);
+        sni_exporter_set_activate_callback(ind->tray, on_activate, ind, NULL);
+    }
     sni_exporter_set_title(ind->tray, "wl-kbd");
 
     ind->kbd = wl_keyboard_new(on_layout_changed, ind, NULL);
@@ -285,6 +331,7 @@ indicator_free(Indicator *ind)
         sni_exporter_free(ind->tray);
     }
     g_free(ind->shortcut);
+    g_free(ind->switch_command);
     g_free(ind->argv0);
     g_free(ind);
 }

@@ -1,4 +1,5 @@
 #include <glib.h>
+#include <glib/gstdio.h>
 
 #include "shortcut_hint.h"
 
@@ -57,6 +58,30 @@ test_parse_unknown_fallback(void)
     g_assert_cmpstr(hint, ==, "unknown");
 }
 
+static void
+test_keyboard_env_first(void)
+{
+    /* wl-kbd-config's keyboard.env wins over WM-specific sources for any WM */
+    g_autofree char *dir = g_dir_make_tmp("wl-kbd-test-XXXXXX", NULL);
+    g_autofree char *kbd_dir = g_build_filename(dir, "wl-kbd", NULL);
+    g_autofree char *env = g_build_filename(kbd_dir, "keyboard.env", NULL);
+
+    g_assert_nonnull(dir);
+    g_assert_cmpint(g_mkdir_with_parents(kbd_dir, 0700), ==, 0);
+    g_assert_true(g_file_set_contents(env,
+        "XKB_DEFAULT_LAYOUT=us,ru\nXKB_DEFAULT_OPTIONS=compose:ralt,grp:ctrl_shift_toggle\n", -1, NULL));
+    /* Set before the first g_get_user_config_dir() call, which caches it */
+    g_setenv("XDG_CONFIG_HOME", dir, TRUE);
+    g_setenv("XDG_CURRENT_DESKTOP", "sway", TRUE);
+
+    g_autofree char *hint = shortcut_hint_detect();
+    g_assert_cmpstr(hint, ==, "Ctrl+Shift");
+
+    g_remove(env);
+    g_rmdir(kbd_dir);
+    g_rmdir(dir);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -67,6 +92,7 @@ main(int argc, char **argv)
     g_test_add_func("/shortcut_hint/parse_sway", test_parse_sway);
     g_test_add_func("/shortcut_hint/parse_hypr", test_parse_hypr);
     g_test_add_func("/shortcut_hint/parse_unknown", test_parse_unknown_fallback);
+    g_test_add_func("/shortcut_hint/keyboard_env_first", test_keyboard_env_first);
 
     return g_test_run();
 }

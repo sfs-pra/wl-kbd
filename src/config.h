@@ -22,3 +22,6 @@ Config config_load(void);
 
 /* Save to ~/.config/wl-kbd/indicator.ini; creates directory if needed. */
 void   config_save(const Config *cfg);
+
+/* activate_command from indicator.ini (run on a left click on the icon), NULL if unset. */
+char  *config_load_activate_command(void);

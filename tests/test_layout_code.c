@@ -40,7 +40,9 @@ test_icon_code(void)
 {
     g_assert_cmpstr(layout_to_icon_code("de"), ==, "de");
     g_assert_cmpstr(layout_to_icon_code("ara"), ==, "ar");
-    g_assert_cmpstr(layout_to_icon_code("ee"), ==, "et");
+    /* et.svg (flag-icons) is Ethiopia, XKB "et"; Estonia is "ee" and has no flag */
+    g_assert_cmpstr(layout_to_icon_code("ee"), ==, "ee");
+    g_assert_cmpstr(layout_to_icon_code("et"), ==, "et");
     g_assert_cmpstr(layout_to_icon_code("us(intl)"), ==, "us");
     g_assert_cmpstr(layout_to_icon_code(NULL), ==, "us");
 }
