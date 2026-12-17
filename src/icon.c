@@ -1,6 +1,5 @@
 #include "icon.h"
 #include <cairo.h>
-#include <pango/pangocairo.h>
 #include <glib.h>
 #include <string.h>
 
@@ -63,9 +62,14 @@ guint8 *icon_render_letter(const char *text, IconTheme theme, int size)
 
     cairo_set_antialias(cr, CAIRO_ANTIALIAS_BEST);
     cairo_select_font_face(cr, FONT_FACE, CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
-    cairo_set_font_size(cr, 14.5);
-
+    /* 14.5 px at the default 24 px icon, scaled with the icon */
+    cairo_set_font_size(cr, sz * 14.5 / 24.0);
     cairo_text_extents(cr, text, &extents);
+    if (extents.width > sz * 5.0 / 6.0) {
+        /* 3-letter codes: shrink to 5/6 of the icon width */
+        cairo_set_font_size(cr, sz * 14.5 / 24.0 * (sz * 5.0 / 6.0) / extents.width);
+        cairo_text_extents(cr, text, &extents);
+    }
     x = (sz - extents.width) / 2.0 - extents.x_bearing;
     y = (sz - extents.height) / 2.0 - extents.y_bearing;
     x = (double)((int)(x + (x >= 0.0 ? 0.5 : -0.5)));

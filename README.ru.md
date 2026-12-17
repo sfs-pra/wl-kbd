@@ -30,7 +30,8 @@ StatusNotifierItem (SNI) и небольшим меню в трее.
 
 ## Как это работает
 
-- настроенные раскладки читаются из `XKB_DEFAULT_LAYOUT`
+- раскладки читаются из keymap композитора, их коды (`us`, `ru`) определяются
+  по реестру xkeyboard-config (libxkbregistry)
 - текущая эффективная раскладка отслеживается по событиям Wayland-клавиатуры
 - флаги загружаются по имени (`wl-kbd-layout-XX`)
 - буквенные иконки рендерятся в памяти и экспортируются как ARGB pixmap
@@ -109,7 +110,6 @@ DESTDIR=/tmp/pkg meson install -C build
 - `wayland`
 - `libxkbcommon`
 - `cairo`
-- `pango`
 
 ## Связанные проекты
 

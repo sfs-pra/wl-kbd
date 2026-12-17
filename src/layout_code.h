@@ -1,12 +1,13 @@
 #pragma once
 
+#include <xkbcommon/xkbcommon.h>
+
 /*
- * Map an XKB layout code (as in XKB_DEFAULT_LAYOUT, e.g. "us", "ru",
- * "english", "us(intl)") to a canonical 2-letter ISO country code
- * used for flag icons (e.g. "us", "ru").
+ * Map an XKB layout code (e.g. "us", "ru", "ara", "us(intl)") to the code
+ * of its flag icon (e.g. "us", "ru", "ar").
  *
  * Returned string is a string literal or points into a static buffer —
- * do NOT free. Result is always lowercase, at most 4 chars.
+ * do NOT free. Result is always lowercase.
  */
 const char *layout_to_icon_code(const char *layout);
 
@@ -15,3 +16,10 @@ const char *layout_to_icon_code(const char *layout);
  * e.g. "us" → "US", "ru" → "RU". Writes into buf (must be ≥ 4 bytes).
  */
 void layout_to_display_text(const char *layout, char *buf, int bufsz);
+
+/*
+ * XKB layout codes of every group in keymap, e.g. {"us", "ru", NULL},
+ * resolved from the group descriptions ("English (US)") through the
+ * xkeyboard-config registry. Free with g_strfreev().
+ */
+char **layout_codes_from_keymap(struct xkb_keymap *keymap);

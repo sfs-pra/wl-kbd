@@ -30,7 +30,8 @@ a rendered two-letter icon, and can launch `wl-kbd-config` from the tray.
 
 ## How it works
 
-- configured layouts are read from `XKB_DEFAULT_LAYOUT`
+- layouts are read from the compositor's keymap; their codes (`us`, `ru`)
+  are resolved through the xkeyboard-config registry (libxkbregistry)
 - the effective current layout is tracked from Wayland keyboard events
 - flag icons are loaded by name (`wl-kbd-layout-XX`)
 - letter icons are rendered in memory and exported as ARGB pixmaps
@@ -109,7 +110,6 @@ DESTDIR=/tmp/pkg meson install -C build
 - `wayland`
 - `libxkbcommon`
 - `cairo`
-- `pango`
 
 ## Related projects
 

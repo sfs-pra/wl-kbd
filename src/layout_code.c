@@ -1,12 +1,11 @@
 /*
- * layout_code.c — Map XKB layout codes / descriptions to canonical icon codes.
- *
- * Ported from flag_utils.vala (labwc-kbd) with identical mapping table.
+ * layout_code.c — Map XKB layouts to layout codes and icon codes.
  */
 #include "layout_code.h"
 #include <string.h>
 #include <ctype.h>
 #include <glib.h>
+#include <xkbcommon/xkbregistry.h>
 
 /* Strip variant suffix: "us(intl)" → "us", "ru" → "ru" */
 static void strip_variant(const char *in, char *out, size_t outsz)
@@ -57,46 +56,11 @@ const char *layout_to_icon_code(const char *layout)
         lower[i] = (char)tolower((unsigned char)base[i]);
     lower[i] = '\0';
 
-    /* Known long-name → code mappings (mirrors flag_utils.vala) */
+    /* XKB codes whose flag asset has another name */
     struct { const char *name; const char *code; } map[] = {
-        { "en",           "us" },
-        { "english",      "us" },
-        { "american",     "us" },
-        { "russian",      "ru" },
-        { "ukrainian",    "ua" },
-        { "belarusian",   "by" },
         { "ara",          "ar" },
-        { "arabic",       "ar" },
-        { "armenian",     "am" },
-        { "bengali",      "bd" },
-        { "bangla",       "bd" },
-        { "brazilian",    "br" },
-        { "brazil",       "br" },
-        { "bulgarian",    "bg" },
-        { "canadian",     "ca" },
-        { "croatian",     "hr" },
-        { "czech",        "cz" },
-        { "danish",       "dk" },
-        { "estonian",     "et" },
-        { "persian",      "ir" },
-        { "greek",        "gr" },
-        { "hebrew",       "il" },
-        { "hindi",        "in" },
-        { "japanese",     "jp" },
-        { "korean",       "kr" },
         { "latam",        "es" },
-        { "latinamerican","es" },
-        { "polish",       "pl" },
-        { "romanian",     "ro" },
-        { "serbian",      "rs" },
-        { "slovak",       "sk" },
-        { "slovenian",    "si" },
-        { "swedish",      "se" },
-        { "thai",         "th" },
-        { "turkish",      "tr" },
-        /* quirky XKB names */
         { "ee",           "et" },  /* Estonia in XKB is "ee" but asset is et.svg */
-        { "jp",           "jp" },
         { "nec-vndr",     "jp" },
         { "nec_vndr",     "jp" },
         { NULL, NULL }
@@ -123,4 +87,33 @@ void layout_to_display_text(const char *layout, char *buf, int bufsz)
     }
     if (n == 0) { buf[0] = '?'; n = 1; }
     buf[n] = '\0';
+}
+
+char **layout_codes_from_keymap(struct xkb_keymap *keymap)
+{
+    xkb_layout_index_t n = xkb_keymap_num_layouts(keymap);
+    char **codes = g_new0(char *, n + 1);
+    struct rxkb_context *ctx = rxkb_context_new(RXKB_CONTEXT_NO_FLAGS);
+
+    if (ctx && !rxkb_context_parse_default_ruleset(ctx)) {
+        rxkb_context_unref(ctx);
+        ctx = NULL;
+    }
+
+    for (xkb_layout_index_t i = 0; i < n; i++) {
+        const char *desc = xkb_keymap_layout_get_name(keymap, i);
+        const char *name = NULL;
+
+        for (struct rxkb_layout *l = ctx && desc ? rxkb_layout_first(ctx) : NULL;
+             l && !name; l = rxkb_layout_next(l)) {
+            if (g_strcmp0(rxkb_layout_get_description(l), desc) == 0)
+                name = rxkb_layout_get_name(l);
+        }
+        /* Layouts missing from the registry (custom symbols) keep a sanitized description */
+        codes[i] = g_strdup(name ? name : layout_to_icon_code(desc));
+    }
+
+    if (ctx)
+        rxkb_context_unref(ctx);
+    return codes;
 }

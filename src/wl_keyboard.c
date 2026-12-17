@@ -22,11 +22,11 @@ struct _WlKeyboard {
     struct xkb_keymap  *xkb_keymap;
     struct xkb_state   *xkb_state;
 
-    /* layout_codes: array of lowercase codes from XKB_DEFAULT_LAYOUT (e.g. ["us","ru"]) */
+    /* layout_codes: XKB codes of the keymap groups (e.g. ["us","ru"]) */
     char             **layout_codes;  /* g_strdup'd strings, NULL-terminated */
     int                num_layouts;
-    int                current_group;
-    char              *current_layout;
+    int                current_group; /* -1 until reported for the current keymap */
+    guint              keymap_serial;
 
     LayoutChangedCb  cb;
     gpointer         user_data;
@@ -99,67 +99,6 @@ static const struct wl_registry_listener registry_listener = {
     .global_remove = registry_global_remove,
 };
 
-static char *normalize_layout_token(const char *token)
-{
-    char *tmp;
-    char *paren;
-    char *lower;
-
-    if (token == NULL) {
-        return NULL;
-    }
-
-    tmp = g_strdup(token);
-    g_strstrip(tmp);
-    if (*tmp == '\0') {
-        g_free(tmp);
-        return NULL;
-    }
-
-    paren = strchr(tmp, '(');
-    if (paren != NULL) {
-        *paren = '\0';
-        g_strstrip(tmp);
-    }
-
-    if (*tmp == '\0') {
-        g_free(tmp);
-        return NULL;
-    }
-
-    lower = g_ascii_strdown(tmp, -1);
-    g_free(tmp);
-    return lower;
-}
-
-static void parse_layout_codes(WlKeyboard *self)
-{
-    const char *env_layouts;
-    gchar **parts;
-    GPtrArray *arr;
-    int i;
-
-    env_layouts = g_getenv("XKB_DEFAULT_LAYOUT");
-    parts = g_strsplit(env_layouts != NULL ? env_layouts : "", ",", -1);
-    arr = g_ptr_array_new();
-
-    for (i = 0; parts[i] != NULL; i++) {
-        char *normalized = normalize_layout_token(parts[i]);
-        if (normalized != NULL) {
-            g_ptr_array_add(arr, normalized);
-        }
-    }
-
-    if (arr->len == 0) {
-        g_ptr_array_add(arr, g_strdup("us"));
-    }
-
-    g_ptr_array_add(arr, NULL);
-    self->layout_codes = (char **) g_ptr_array_free(arr, FALSE);
-    self->num_layouts = g_strv_length(self->layout_codes);
-    g_strfreev(parts);
-}
-
 WlKeyboard *wl_keyboard_new(LayoutChangedCb cb, gpointer user_data, GDestroyNotify notify)
 {
     WlKeyboard *self;
@@ -170,8 +109,7 @@ WlKeyboard *wl_keyboard_new(LayoutChangedCb cb, gpointer user_data, GDestroyNoti
     self->notify = notify;
 
     self->xkb_ctx = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
-    parse_layout_codes(self);
-    self->current_group = 0;
+    self->current_group = -1;
 
     self->display = wl_display_connect(NULL);
     if (self->display == NULL) {
@@ -211,10 +149,6 @@ WlKeyboard *wl_keyboard_new(LayoutChangedCb cb, gpointer user_data, GDestroyNoti
                                     self);
 
     wl_display_flush(self->display);
-
-    if (self->cb != NULL) {
-        self->cb(self->layout_codes[0], 0, self->user_data);
-    }
 
     return self;
 }
@@ -257,7 +191,6 @@ void wl_keyboard_free(WlKeyboard *self)
     }
 
     g_strfreev(self->layout_codes);
-    g_free(self->current_layout);
     g_free(self);
 }
 
@@ -314,21 +247,16 @@ char *wl_keyboard_format_layouts(const WlKeyboard *self)
 static gboolean on_wl_io(gint fd, GIOCondition cond, gpointer data)
 {
     WlKeyboard *self = data;
-    int ret;
     (void) fd;
 
-    if ((cond & (G_IO_HUP | G_IO_ERR)) != 0) {
-        return G_SOURCE_REMOVE;
+    /* The compositor is gone: nothing left to indicate, let the session restart us */
+    if ((cond & (G_IO_HUP | G_IO_ERR)) != 0 ||
+        ((cond & G_IO_IN) != 0 && wl_display_dispatch(self->display) < 0)) {
+        g_warning("wl-kbd: Wayland connection lost, exiting");
+        exit(EXIT_FAILURE);
     }
 
-    if ((cond & G_IO_IN) != 0) {
-        ret = wl_display_dispatch(self->display);
-        if (ret < 0) {
-            return G_SOURCE_REMOVE;
-        }
-        wl_display_flush(self->display);
-    }
-
+    wl_display_flush(self->display);
     return G_SOURCE_CONTINUE;
 }
 
@@ -414,6 +342,11 @@ static void keyboard_keymap(void *data,
 
     if (self->xkb_keymap != NULL) {
         self->xkb_state = xkb_state_new(self->xkb_keymap);
+        g_strfreev(self->layout_codes);
+        self->layout_codes = layout_codes_from_keymap(self->xkb_keymap);
+        self->num_layouts = g_strv_length(self->layout_codes);
+        self->current_group = -1;
+        self->keymap_serial++;
         wl_keyboard_notify_layout(self);
     }
 }
@@ -498,30 +431,21 @@ static void keyboard_repeat_info(void *data,
 static void wl_keyboard_notify_layout(WlKeyboard *self)
 {
     xkb_layout_index_t idx;
-    const char *layout_name;
 
     if (self == NULL || self->xkb_state == NULL || self->xkb_keymap == NULL)
         return;
 
     idx = xkb_state_serialize_layout(self->xkb_state, XKB_STATE_LAYOUT_EFFECTIVE);
-    if (idx >= xkb_keymap_num_layouts(self->xkb_keymap))
+    if ((int) idx >= self->num_layouts || (int) idx == self->current_group)
         return;
 
-    layout_name = xkb_keymap_layout_get_name(self->xkb_keymap, idx);
-    if (layout_name == NULL || layout_name[0] == '\0')
-        return;
-
-    if (g_strcmp0(self->current_layout, layout_name) == 0)
-        return;
-
-    g_free(self->current_layout);
-    self->current_layout = g_strdup(layout_name);
-
-    if ((int) idx >= 0 && (int) idx < self->num_layouts)
-        self->current_group = (int) idx;
-    else
-        self->current_group = 0;
+    self->current_group = (int) idx;
 
     if (self->cb != NULL)
-        self->cb(layout_name, (guint) idx, self->user_data);
+        self->cb(self->layout_codes[idx], (guint) idx, self->user_data);
+}
+
+guint wl_keyboard_get_keymap_serial(const WlKeyboard *self)
+{
+    return self != NULL ? self->keymap_serial : 0;
 }

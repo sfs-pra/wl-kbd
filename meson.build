@@ -8,9 +8,9 @@ i18n = import('i18n')
 
 gio_dep        = dependency('gio-2.0')
 cairo_dep      = dependency('cairo')
-pangocairo_dep = dependency('pangocairo')
 wl_dep         = dependency('wayland-client')
 xkb_dep        = dependency('xkbcommon')
+xkbreg_dep     = dependency('xkbregistry')
 sni_dep        = dependency('sni-exporter')
 
 desktop_file = configure_file(

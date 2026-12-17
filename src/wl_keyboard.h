@@ -17,10 +17,9 @@ typedef void (*LayoutChangedCb)(const char *layout_code, guint group, gpointer u
  * Connect to the Wayland seat, bind wl_keyboard, parse the XKB keymap, and
  * integrate with the default GLib main context for asynchronous event dispatch.
  *
- * Layout codes come from $XKB_DEFAULT_LAYOUT (comma-separated, e.g. "us,ru").
- * The active group is tracked from wl_keyboard.modifiers events whenever the
- * Wayland display sends them (requires the caller's process to have a focused
- * surface; without one, only the initial group from the env var is reported).
+ * Layout codes come from the compositor's keymap (see layout_codes_from_keymap).
+ * The active group is tracked from wl_keyboard.modifiers events. Exits the
+ * process when the Wayland connection is lost.
  *
  * Returns NULL if WAYLAND_DISPLAY is not set or the seat has no keyboard.
  */
@@ -28,10 +27,10 @@ WlKeyboard *wl_keyboard_new(LayoutChangedCb cb, gpointer user_data, GDestroyNoti
 
 void        wl_keyboard_free(WlKeyboard *self);
 
-/* Current active layout code (e.g. "us"). Valid as long as self is alive. */
+/* Current active layout code (e.g. "us"), NULL before the first keymap. */
 const char *wl_keyboard_get_layout_code(const WlKeyboard *self);
 
-/* Number of configured layouts (length of XKB_DEFAULT_LAYOUT list). */
+/* Number of layouts in the keymap. */
 int         wl_keyboard_get_layout_count(const WlKeyboard *self);
 
 /* Layout code at index idx, e.g. "ru". Valid as long as self is alive. */
@@ -39,3 +38,6 @@ const char *wl_keyboard_get_layout_at(const WlKeyboard *self, int idx);
 
 /* Comma-separated configured layouts (e.g. "us,ru"). Caller must free. */
 char       *wl_keyboard_format_layouts(const WlKeyboard *self);
+
+/* Increments on every new keymap from the compositor (0 before the first one). */
+guint       wl_keyboard_get_keymap_serial(const WlKeyboard *self);

@@ -21,6 +21,8 @@ struct _Indicator {
     char        *argv0;
     char         layout_code[16];  /* current active layout code, e.g. "us" */
     guint        pending_update;   /* g_idle source id; 0 if none */
+    char        *shortcut;         /* cached tooltip shortcut */
+    guint        keymap_serial;    /* keymap the shortcut was detected for */
 };
 
 static void indicator_update_icon(Indicator *ind);
@@ -128,7 +130,6 @@ indicator_update_icon(Indicator *ind)
     char text[16];
     const char *layout_code;
     char *layouts;
-    char *shortcut;
     char *tooltip_body;
 
     if (!ind || !ind->tray) {
@@ -161,17 +162,21 @@ indicator_update_icon(Indicator *ind)
     }
 
     layouts = wl_keyboard_format_layouts(ind->kbd);
-    shortcut = shortcut_hint_detect();
-    if (shortcut == NULL || shortcut[0] == '\0') {
-        g_free(shortcut);
-        shortcut = g_strdup(_("unknown"));
+    /* Detection reads files (and /proc for some WMs): redo it only for a new keymap */
+    if (ind->shortcut == NULL || wl_keyboard_get_keymap_serial(ind->kbd) != ind->keymap_serial) {
+        g_free(ind->shortcut);
+        ind->shortcut = shortcut_hint_detect();
+        if (ind->shortcut == NULL || ind->shortcut[0] == '\0') {
+            g_free(ind->shortcut);
+            ind->shortcut = g_strdup(_("unknown"));
+        }
+        ind->keymap_serial = wl_keyboard_get_keymap_serial(ind->kbd);
     }
 
-    tooltip_body = g_strdup_printf(_("Layouts: %s\nSwitch shortcut: %s"), layouts, shortcut);
+    tooltip_body = g_strdup_printf(_("Layouts: %s\nSwitch shortcut: %s"), layouts, ind->shortcut);
     sni_exporter_set_tooltip(ind->tray, "", tooltip_body);
 
     g_free(tooltip_body);
-    g_free(shortcut);
     g_free(layouts);
 }
 
@@ -279,6 +284,7 @@ indicator_free(Indicator *ind)
     if (ind->tray) {
         sni_exporter_free(ind->tray);
     }
+    g_free(ind->shortcut);
     g_free(ind->argv0);
     g_free(ind);
 }
